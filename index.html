@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HNI Workers</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;font-family:'Baloo 2',system-ui,sans-serif;background:radial-gradient(circle at 50% 45%,#3b2a8c,#17123d 70%);color:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
+h1{font-size:clamp(28px,6vw,44px);color:#ffd23f;line-height:1.2}
+button{font:700 15px 'Baloo 2',system-ui,sans-serif;border:0;border-radius:10px;padding:8px 16px;cursor:pointer;background:#ffffff22;color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible{outline:3px solid #fff}
+.primary{background:#ffd23f;color:#2a1a00}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+#board{position:relative;width:min(100%,1100px);height:68vh;min-height:420px;flex-shrink:0}
+.box{position:absolute;width:var(--d);height:var(--d);font-size:calc(var(--d)*.4)}
+.body,.lid{position:absolute;border:2px solid #17123d;background:linear-gradient(90deg,transparent 42%,#ffe27a 42% 58%,transparent 58%),var(--c)}
+.body{left:6%;right:6%;top:36%;bottom:0;border-radius:3px;display:grid;place-items:center}
+.lid{left:0;right:0;top:18%;height:21%;border-radius:3px;transition:transform .35s;z-index:1}
+.lid::before{content:"";position:absolute;left:28%;right:28%;bottom:100%;height:80%;background:radial-gradient(ellipse at 25% 70%,#ffe27a 0 45%,transparent 47%),radial-gradient(ellipse at 75% 70%,#ffe27a 0 45%,transparent 47%)}
+.icon{background:#fff;border-radius:50%;width:1.5em;height:1.5em;display:grid;place-items:center}
+.box.open .lid{transform:translateY(-110%) rotate(-12deg)}
+.tag{position:absolute;top:102%;left:50%;transform:translateX(-50%) scale(0);width:max-content;max-width:calc(var(--d)*1.7);background:#fff;color:#1d1745;border-radius:8px;padding:0 6px;font:700 12px/1.4 'Baloo 2',sans-serif;text-align:center;transition:transform .3s .2s}
+.box.open .tag{transform:translateX(-50%) scale(1)}
+.box.land{animation:land .35s}
+@keyframes land{40%{transform:scale(1.18,.8)}}
+.box.win{filter:drop-shadow(0 0 14px #ffd23f);z-index:2}
+#hero{position:absolute;left:0;top:0;width:64px;height:64px;pointer-events:none;z-index:5;filter:drop-shadow(0 6px 5px #0007)}
+.dust{position:absolute;width:10px;height:10px;border-radius:50%;pointer-events:none;z-index:4;animation:fade .6s forwards}
+@keyframes fade{to{opacity:0;transform:translateY(16px) scale(.1)}}
+#spin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;font-size:30px;padding:8px 44px;box-shadow:0 6px 0 #b8860b}
+dialog{margin:auto;border:0;border-radius:18px;padding:22px;width:min(92vw,440px);background:#fff;color:#1d1745;text-align:center}
+dialog::backdrop{background:#000a}
+dialog button{background:#e8e6f5;color:#1d1745}
+dialog .primary{background:#ffd23f}
+input,textarea{width:100%;font:500 16px 'Baloo 2',system-ui,sans-serif;padding:8px;border:2px solid #cbc6ea;border-radius:8px;margin:8px 0}
+#winName{font-size:36px;font-weight:800;line-height:1.3;margin:6px 0;overflow-wrap:anywhere}
+#track{max-height:180px;overflow:auto;text-align:left;margin-top:12px}
+#track div{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #eee}
+</style>
+</head>
+<body>
+<h1>HNI Workers</h1>
+<div class="bar">
+  <span id="stats"></span>
+  <button id="sound">Tắt âm thanh</button>
+  <button id="reset">Chơi lại</button>
+  <button id="admin">Quản lý danh sách</button>
+</div>
+<div id="board"><div id="nodes"></div>
+<button id="spin" class="primary">QUAY</button>
+<svg id="hero" viewBox="0 0 80 80" aria-hidden="true">
+<rect x="12" y="14" width="56" height="60" rx="8" fill="#ff6fae" stroke="#17123d" stroke-width="4"/>
+<path d="M30 14L36 3L41 12L49 4L50 14Z" fill="#9be15d" stroke="#17123d" stroke-width="3"/>
+<circle cx="29" cy="37" r="9" fill="#fff" stroke="#17123d" stroke-width="3"/><circle cx="51" cy="37" r="9" fill="#fff" stroke="#17123d" stroke-width="3"/>
+<circle cx="31" cy="38" r="4" fill="#17123d"/><circle cx="53" cy="38" r="4" fill="#17123d"/>
+<path d="M29 54Q40 72 51 54Z" fill="#17123d"/>
+</svg></div>
+
+<dialog id="winDlg">
+  <p>Chúc mừng</p><p id="winName"></p><p id="winInfo"></p><br>
+  <button class="primary" onclick="winDlg.close()">Tiếp tục</button>
+</dialog>
+
+<dialog id="passDlg">
+  <b>Nhập mật khẩu quản trị</b>
+  <input type="password" id="pass"><p id="passErr" role="alert"></p>
+  <div class="bar"><button onclick="passDlg.close()">Huỷ</button><button class="primary" id="login">Vào</button></div>
+</dialog>
+
+<dialog id="adminDlg">
+  <b>Danh sách, mỗi dòng một người</b>
+  <textarea id="list" rows="9"></textarea>
+  <div class="bar"><button onclick="adminDlg.close()">Đóng</button><button class="primary" id="save">Lưu danh sách</button></div>
+  <p id="msg" role="status"></p>
+  <div id="track"></div>
+</dialog>
+
+<dialog id="askDlg">
+  <b>Chơi lại từ đầu?</b><p>Tất cả lượt quay sẽ bị xoá, danh sách vẫn giữ nguyên.</p><br>
+  <div class="bar"><button onclick="askDlg.close()">Huỷ</button><button class="primary" id="yes">Chơi lại</button></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<script>
+const KEY = 'lucky_wheel_v1';
+const ADMIN_PASS = '02112020';
+const COLORS = ['#e63946','#2a9d8f','#e08a00','#2f6fed','#d6338a','#7c4dea','#0891b2','#ea580c'];
+const DEFAULT_NAMES = ['Nguyễn Minh Anh','Trần Đức Anh','Lê Thu Hà','Phạm Hoàng Nam','Hoàng Bảo Ngọc','Vũ Quốc Khánh','Đặng Phương Linh','Bùi Tuấn Dũng','Đỗ Thùy Dương','Ngô Quang Huy','Dương Ngọc Diệp','Lý Gia Bảo','Vương Thảo My','Trịnh Văn Hùng','Đinh Kim Ngân','Phan Hải Đăng','Mai Lan Phương','Tạ Minh Quân'];
+const ICONS = ['⭐','🍀','🍉','🚀','🐱','🌈','🎈','🍩','⚽','🎸','🦊','🌻','🐼','🍓','💎','🐳','🔔','🍄','🐸','🌙','🍕','🐝','🦄','🍒'];
+const icon = p => ICONS[(p.id - 1) % ICONS.length];
+let spots = [], at = null;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const $ = id => document.getElementById(id);
+let people = [], spinning = false, soundOn = true, audio;
+
+const fromNames = names => names.map((name, i) => ({ id: i + 1, name, order: null }));
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(people)); } catch (e) {} };
+function load() {
+  try { people = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+  if (!people.length) people = fromNames(DEFAULT_NAMES);
+}
+
+function beep(freq, at = 0, len = 0.06) {
+  if (!soundOn || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.1, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g); g.connect(audio.destination);
+  o.start(t); o.stop(t + len);
+}
+
+// rải ngẫu nhiên: mỗi hộp lấy vị trí xa các hộp khác nhất trong nhiều điểm thử
+function layout() {
+  const W = $('board').clientWidth, H = $('board').clientHeight;
+  spots = [];
+  people.forEach(() => {
+    let best, far = -1;
+    for (let k = 0; k < 200; k++) {
+      const c = { x: 0.06 + Math.random() * 0.88, y: 0.14 + Math.random() * 0.76 };
+      // chừa trống khu vực nút QUAY ở giữa
+      if (Math.abs(c.x - 0.5) * W < 125 && Math.abs(c.y - 0.5) * H < 85) continue;
+      const gap = Math.min(1e9, ...spots.map(o => Math.hypot((c.x - o.x) * W, (c.y - o.y) * H)));
+      if (gap > far) { far = gap; best = c; }
+    }
+    best.tilt = Math.random() * 36 - 18;
+    spots.push(best);
+  });
+}
+
+function render() {
+  if (spots.length !== people.length) { layout(); at = null; }
+  const W = $('board').clientWidth, H = $('board').clientHeight, n = people.length;
+  let gap = 1e9;
+  spots.forEach((a, i) => spots.slice(i + 1).forEach(b => gap = Math.min(gap, Math.hypot((a.x - b.x) * W, (a.y - b.y) * H))));
+  const d = Math.max(26, Math.min(86, W * 0.11, gap * 0.8));
+  $('nodes').replaceChildren(...people.map((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'box' + (p.order ? ' open' : '');
+    el.id = 'node-' + i;
+    el.innerHTML = `<div class="body"><span class="icon">${icon(p)}</span></div><div class="lid"></div><div class="tag"></div>`;
+    el.querySelector('.tag').textContent = p.name;
+    el.style.cssText = `rotate:${spots[i].tilt}deg;--d:${d}px;--c:${COLORS[i % COLORS.length]};left:${spots[i].x * W - d / 2}px;top:${spots[i].y * H - d / 2}px`;
+    return el;
+  }));
+  place(at === null ? { x: W / 2, y: H - 4 } : spotOf(at));
+  const left = people.filter(p => !p.order).length;
+  $('stats').textContent = `Còn ${left}/${n} người`;
+  $('spin').disabled = spinning || !left;
+  $('spin').textContent = left ? 'QUAY' : 'HẾT';
+}
+
+// điểm chân nhân vật đứng: ngay trên nắp hộp
+const spotOf = i => { const b = $('node-' + i); return { x: b.offsetLeft + b.offsetWidth / 2, y: b.offsetTop + b.offsetHeight * 0.22 }; };
+let pos = { x: 0, y: 0 };
+function place(q, rot = 0, sx = 1, sy = 1) {
+  pos = q;
+  $('hero').style.transform = `translate(${q.x - 32}px,${q.y - 62}px) rotate(${rot}deg) scale(${sx},${sy})`;
+}
+function dust(x, y) {
+  const e = document.createElement('i');
+  e.className = 'dust';
+  e.style.cssText = `left:${x + Math.random() * 24 - 12}px;top:${y + Math.random() * 16 - 8}px;background:${COLORS[Math.random() * COLORS.length | 0]}`;
+  $('board').append(e);
+  setTimeout(() => e.remove(), 600);
+}
+function jump(to, time) {
+  return new Promise(done => {
+    const from = pos, start = performance.now();
+    const height = 60 + Math.hypot(to.x - from.x, to.y - from.y) * 0.25;
+    const dir = to.x >= from.x ? 1 : -1;
+    beep(380, 0, 0.12);
+    requestAnimationFrame(function frame(now) {
+      const t = Math.min(1, Math.max(0, (now - start) / time));
+      const x = from.x + (to.x - from.x) * t;
+      const y = from.y + (to.y - from.y) * t - height * 4 * t * (1 - t);
+      place({ x, y }, dir * 360 * t, 1 - 0.12 * Math.sin(Math.PI * t), 1 + 0.18 * Math.sin(Math.PI * t));
+      dust(x, y - 24);
+      if (t < 1) return requestAnimationFrame(frame);
+      place(to, 0, 1.25, 0.75);
+      beep(700);
+      setTimeout(() => { place(to); done(); }, 90);
+    });
+  });
+}
+
+async function spin() {
+  const pool = people.map((p, i) => p.order ? -1 : i).filter(i => i >= 0);
+  if (spinning || !pool.length) return;
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  spinning = true;
+  $('spin').disabled = $('reset').disabled = $('admin').disabled = true;
+  document.querySelectorAll('.win').forEach(el => el.classList.remove('win'));
+  const winner = pool[Math.random() * pool.length | 0];
+  const hops = 8 + (Math.random() * 4 | 0);
+  let last = at;
+  for (let k = 1; k <= hops; k++) {
+    let others = pool.filter(i => i !== last && (k < hops - 1 || i !== winner));
+    last = k === hops ? winner : (others.length ? others[Math.random() * others.length | 0] : winner);
+    await jump(spotOf(last), 320 + Math.pow(k / hops, 3) * 520);
+    const box = $('node-' + last);
+    box.classList.remove('land'); void box.offsetWidth; box.classList.add('land');
+  }
+  at = winner;
+  finish(winner);
+}
+
+function finish(i) {
+  const p = people[i];
+  p.order = people.filter(x => x.order).length + 1;
+  save();
+  $('node-' + i).classList.add('open', 'win');
+  [523, 659, 784, 1047].forEach((f, k) => beep(f, k * 0.12, 0.4));
+  setTimeout(() => {
+    $('winName').textContent = p.name;
+    $('winInfo').textContent = `Hộp ${icon(p)}, lượt quay thứ ${p.order}`;
+    $('winDlg').showModal();
+    if (window.confetti) {
+      const c = document.createElement('canvas');
+      c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none';
+      $('winDlg').append(c);
+      confetti.create(c, { resize: true })({ particleCount: 180, spread: 100, origin: { y: 0.6 } }).then(() => c.remove());
+    }
+  }, 1400);
+}
+
+function renderTrack() {
+  $('track').replaceChildren(...people.map(p => {
+    const row = document.createElement('div');
+    const name = document.createElement('span'), status = document.createElement('b');
+    name.textContent = `${icon(p)} ${p.name}`;
+    status.textContent = p.order ? `Trúng lượt ${p.order}` : 'Chưa trúng';
+    row.append(name, status);
+    return row;
+  }));
+}
+
+function login() {
+  if ($('pass').value.trim() !== ADMIN_PASS) return $('passErr').textContent = 'Mật khẩu không đúng';
+  $('passDlg').close();
+  $('list').value = people.map(p => p.name).join('\n');
+  $('msg').textContent = '';
+  renderTrack();
+  $('adminDlg').showModal();
+}
+
+$('spin').onclick = spin;
+$('winDlg').onclose = () => {
+  spinning = false;
+  $('reset').disabled = $('admin').disabled = false;
+  render();
+};
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  $('sound').textContent = soundOn ? 'Tắt âm thanh' : 'Bật âm thanh';
+};
+$('admin').onclick = () => { $('pass').value = ''; $('passErr').textContent = ''; $('passDlg').showModal(); };
+$('login').onclick = login;
+$('pass').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); login(); } };
+$('save').onclick = () => {
+  const names = $('list').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!names.length) return $('msg').textContent = 'Danh sách không được để trống';
+  people = fromNames(names);
+  spots = [];
+  save(); render(); renderTrack();
+  $('msg').textContent = `Đã lưu ${names.length} người`;
+};
+$('reset').onclick = () => $('askDlg').showModal();
+$('yes').onclick = () => {
+  people.forEach(p => p.order = null);
+  spots = []; at = null;
+  save(); render();
+  $('askDlg').close();
+};
+window.onresize = () => { if (!spinning) render(); };
+load();
+render();
+</script>
+</body>
+</html>
