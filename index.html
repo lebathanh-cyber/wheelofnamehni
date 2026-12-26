@@ -42,6 +42,7 @@ input,textarea{width:100%;font:500 16px 'Baloo 2',system-ui,sans-serif;padding:8
 #tools{position:fixed;top:12px;right:12px;z-index:6;display:flex;gap:6px;align-items:center}
 #tools button{background:#3b2a8c;border:2px solid #fff;border-radius:6px;padding:4px 12px;min-width:38px}
 #vol{min-width:44px;text-align:center}
+#slider{width:120px;margin:0;padding:0;border:0;accent-color:#ffd23f;cursor:pointer}
 @media(max-width:900px){body{padding-top:60px}}
 #player{position:fixed;left:-9999px;top:0}
 </style>
@@ -50,9 +51,9 @@ input,textarea{width:100%;font:500 16px 'Baloo 2',system-ui,sans-serif;padding:8
 <div id="tools">
   <button id="music">🎵 Nhạc</button>
   <button id="pause" disabled>Dừng</button>
-  <button id="down" aria-label="Giảm âm lượng">−</button>
+  <span aria-hidden="true">🔊</span>
+  <input type="range" id="slider" min="0" max="100" value="60" aria-label="Âm lượng">
   <span id="vol">60%</span>
-  <button id="up" aria-label="Tăng âm lượng">+</button>
 </div>
 <div id="player"></div>
 <dialog id="musicDlg">
@@ -303,13 +304,11 @@ function setPlaying(on) {
   playing = on;
   $('pause').textContent = on ? 'Dừng' : 'Phát';
 }
-function changeVolume(step) {
-  volume = Math.min(100, Math.max(0, volume + step));
+$('slider').oninput = e => {
+  volume = Number(e.target.value);
   $('vol').textContent = volume + '%';
   command('setVolume', volume);
-}
-$('down').onclick = () => changeVolume(-10);
-$('up').onclick = () => changeVolume(10);
+};
 $('pause').onclick = () => { command(playing ? 'pauseVideo' : 'playVideo'); setPlaying(!playing); };
 function stopMusic() {
   $('pause').disabled = true;
